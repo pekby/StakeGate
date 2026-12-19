@@ -41,8 +41,56 @@ const client = createPublicClient({
   pollingInterval: 700,
 });
 
-export function injected() {
-  return (window as Window & { ethereum?: EIP1193Provider }).ethereum;
+type AnnouncedProvider = {
+  info?: { rdns?: string; name?: string; uuid?: string };
+  provider: EIP1193Provider;
+};
+
+const discovered: AnnouncedProvider[] = [];
+let listening = false;
+
+function requestProviders() {
+  if (typeof window === "undefined") return;
+  if (!listening) {
+    listening = true;
+    window.addEventListener("eip6963:announceProvider", (event: Event) => {
+      const detail = (event as CustomEvent<AnnouncedProvider>).detail;
+      if (!detail?.provider) return;
+      if (
+        !discovered.some(
+          (item) =>
+            item.provider === detail.provider ||
+            (detail.info?.uuid && item.info?.uuid === detail.info.uuid),
+        )
+      ) {
+        discovered.push(detail);
+      }
+    });
+  }
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+}
+
+const noWalletMessage =
+  "No EVM wallet detected. Open http://localhost:3000 in Chrome/Brave/Edge (normal tab, not Incognito or IDE preview) with MetaMask or Rabby installed and unlocked.";
+
+export function injected(): EIP1193Provider | undefined {
+  if (typeof window === "undefined") return undefined;
+  requestProviders();
+  if (discovered.length) {
+    const mm = discovered.find((d) => d.info?.rdns === "io.metamask");
+    return (mm ?? discovered[0]).provider;
+  }
+  const eth = (
+    window as Window & {
+      ethereum?: EIP1193Provider & {
+        providers?: (EIP1193Provider & { isMetaMask?: boolean })[];
+      };
+    }
+  ).ethereum;
+  if (eth?.providers?.length) {
+    return eth.providers.find((p) => p.isMetaMask) ?? eth.providers[0];
+  }
+  return eth;
 }
 
 function isUnaddedChainError(e: unknown): boolean {
@@ -75,21 +123,20 @@ async function ensureChain(w: ReturnType<typeof createWalletClient>) {
 
 async function wallet() {
   const p = injected();
-  if (!p)
-    throw Error(
-      "Open this page in a browser with MetaMask or another injected EVM wallet.",
-    );
+  if (!p) throw Error(noWalletMessage);
   const w = createWalletClient({ chain, transport: custom(p) });
   await ensureChain(w);
   return w;
 }
 
 export async function connect() {
-  const p = injected();
-  if (!p)
-    throw Error(
-      "Open this page in a browser with MetaMask or another injected EVM wallet.",
-    );
+  let p = injected();
+  if (!p && typeof window !== "undefined") {
+    requestProviders();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    p = injected();
+  }
+  if (!p) throw Error(noWalletMessage);
   const w = createWalletClient({ chain, transport: custom(p) });
   const [account] = await w.requestAddresses();
   if (!account) throw Error("Select an account in your wallet.");
