@@ -312,6 +312,9 @@ nav {
 .status .green {
   background: var(--positive);
 }
+.status .red {
+  background: var(--negative);
+}
 .status:enabled {
   color: var(--lav);
   text-decoration: underline;

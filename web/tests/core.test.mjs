@@ -45,3 +45,38 @@ test("signed challenge and bearer header", async (t) => {
   assert.equal(requests[2].init.headers.Authorization, "Bearer session");
   assert.match(requests[2].url, /profile\?address=wallet/);
 });
+test("4-field getBond accessUntil override and fallback", () => {
+  const withAccessUntil = {
+    amount: unit * 2n,
+    start: 100,
+    accessUntil: 130,
+    unlock: 160,
+  };
+  assert.equal(timing(withAccessUntil, 129).access, 1);
+  assert.equal(timing(withAccessUntil, 129).capacity, 2);
+  assert.equal(timing(withAccessUntil, 130).access, 0);
+  assert.equal(timing(withAccessUntil, 130).capacity, 0);
+  assert.equal(timing(withAccessUntil, 159).withdrawable, false);
+  assert.equal(timing(withAccessUntil, 160).withdrawable, true);
+  const fallback = { amount: unit * 2n, start: 100, unlock: 160 };
+  assert.equal(timing(fallback, 144).capacity, 2);
+  assert.equal(timing(fallback, 145).capacity, 0);
+});
+test("usage parses HTTP headers, numeric strings, and empty bodies", () => {
+  const headers = new Headers({
+    "retry-after": "12",
+    "x-ratelimit-remaining": "3",
+  });
+  assert.deepEqual(usage({}, 1000, headers), {
+    available: 3,
+    recoverAt: 13000,
+  });
+  assert.deepEqual(usage({ available: "7" }, 1000), {
+    available: 7,
+    recoverAt: undefined,
+  });
+  assert.deepEqual(usage({ balance: "1.25" }, 1000), {
+    available: undefined,
+    recoverAt: undefined,
+  });
+});

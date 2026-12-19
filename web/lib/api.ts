@@ -29,7 +29,7 @@ export async function call(path: string, token?: string, payload?: object) {
     if (res.ok) throw Error("Gateway returned invalid JSON.");
     body = { message: raw.slice(0, 300) };
   }
-  return { status: res.status, body, quota: usage(body) };
+  return { status: res.status, body, quota: usage(body, Date.now(), res.headers) };
 }
 export async function login(
   address: string,

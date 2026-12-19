@@ -1,5 +1,10 @@
 export const unit = 10n ** 16n;
-export type Bond = { amount: bigint; start: number; unlock: number };
+export type Bond = {
+  amount: bigint;
+  start: number;
+  accessUntil?: number;
+  unlock: number;
+};
 export type Usage = { available?: number; recoverAt?: number };
 export type Row = {
   name: string;
@@ -13,7 +18,8 @@ export type Endpoint = keyof typeof endpoints;
 export const short = (s: string) => s.slice(0, 6) + "…" + s.slice(-4);
 export function timing(b: Bond | undefined, now: number) {
   const left = b?.amount ? Math.max(0, b.unlock - now) : 0;
-  const access = b?.amount ? Math.max(0, b.start + 45 - now) : 0;
+  const accessEnd = b?.accessUntil ?? (b ? b.start + 45 : 0);
+  const access = b?.amount ? Math.max(0, accessEnd - now) : 0;
   return {
     left,
     access,
@@ -34,9 +40,33 @@ export function count(r: Row, status: number) {
   else if (status === 402 || status === 429) r.rejected++;
   else r.errors++;
 }
-export function usage(body: Record<string, unknown>, now = Date.now()): Usage {
-  const d = (body.quota ?? body.statusData ?? body) as Record<string, unknown>;
-  const available = d.available ?? d.availableCapacity ?? d.remaining;
+export function usage(
+  body: Record<string, unknown>,
+  now = Date.now(),
+  headers?: Pick<Headers, "get">,
+): Usage {
+  const d = (body.quota ??
+    body.statusData ??
+    body.capacity ??
+    body.data ??
+    body) as Record<string, unknown>;
+  const rawAvail =
+    d.available ??
+    d.availableCapacity ??
+    d.remaining ??
+    d.remainingCapacity ??
+    headers?.get("x-ratelimit-remaining");
+  const parsedAvail =
+    typeof rawAvail === "number"
+      ? Number.isFinite(rawAvail)
+        ? rawAvail
+        : undefined
+      : typeof rawAvail === "string" && rawAvail.trim() !== ""
+        ? (() => {
+            const n = Number(rawAvail.trim());
+            return Number.isFinite(n) ? n : undefined;
+          })()
+        : undefined;
   const delay =
     d.retryAfterMs ??
     d.nextRecoveryMs ??
@@ -50,8 +80,25 @@ export function usage(body: Record<string, unknown>, now = Date.now()): Usage {
           ? at * 1000
           : at
         : 0;
+  let headerRecoverAt: number | undefined;
+  const retryHeader = headers?.get("retry-after")?.trim();
+  if (retryHeader) {
+    const secs = Number(retryHeader);
+    if (Number.isFinite(secs) && secs >= 0) {
+      headerRecoverAt = now + secs * 1000;
+    } else {
+      const parsedDate = Date.parse(retryHeader);
+      if (Number.isFinite(parsedDate)) headerRecoverAt = parsedDate;
+    }
+  }
+  const recoverAt =
+    (stamp && Number.isFinite(stamp) ? stamp : 0) ||
+    (typeof delay === "number" && Number.isFinite(delay)
+      ? now + delay
+      : undefined) ||
+    headerRecoverAt;
   return {
-    available: typeof available === "number" ? available : undefined,
-    recoverAt: stamp || (typeof delay === "number" ? now + delay : undefined),
+    available: parsedAvail,
+    recoverAt,
   };
 }

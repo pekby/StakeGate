@@ -71,7 +71,10 @@ export default function Experiment({
       const { bonds, block, now } = await readBonds(list);
       const expected = compare(bonds.map((b) => b.amount));
       const caps = await chainCaps(list, block);
-      if (!caps.every((c) => c > 0) || bonds.some((b) => now >= b.start + 45))
+      if (
+        !caps.every((c) => c > 0) ||
+        bonds.some((b) => now >= (b.accessUntil ?? b.start + 45))
+      )
         throw Error("All deposits must be in their 45-second access window.");
       if (
         expected[0] !== caps[0] ||
@@ -98,16 +101,17 @@ export default function Experiment({
         );
         return;
       }
-      if (bonds.some((b) => b.start + 45 - now < 15)) {
+      if (bonds.some((b) => (b.accessUntil ?? b.start + 45) - now < 15)) {
         tell(
           "Capacity verified. Start with at least 15s of access left for live requests.",
         );
         return;
       }
+      const burst = Math.min(30, Math.max(16, expected[0] + 6));
       const start = Date.now();
       await Promise.all(
         results.map(async (row, group) => {
-          for (let i = 0; i < 20; i++) {
+          for (let i = 0; i < burst; i++) {
             if (Date.now() - start >= 14500) break;
             const j = group ? 1 + (i % n) : 0;
             try {
@@ -138,6 +142,20 @@ export default function Experiment({
     }
   }
 
+  const entered = (
+    addresses.trim()
+      ? addresses.trim().split(/[\s,]+/)
+      : [
+          ...(account ? [account] : []),
+          ...Array.from(sessions.keys()).filter(
+            (a) => a !== account?.toLowerCase(),
+          ),
+        ]
+  )
+    .map((x) => x.toLowerCase())
+    .filter((a) => isAddress(a));
+  const uniqueEntered = Array.from(new Set(entered));
+  const signedInCount = uniqueEntered.filter((a) => sessions.has(a)).length;
   const measured = rows.length > 0;
   const dataReady = rows.some((r) => r.accepted + r.rejected > 0);
   return (
@@ -183,6 +201,9 @@ export default function Experiment({
         <label className="addresses">
           <b>Wallet addresses</b>Enter the reference address first, then {n}{" "}
           split addresses. Use one per line.
+          <span>
+            Signed in: {signedInCount} / {n + 1}
+          </span>
           <textarea
             spellCheck={false}
             autoComplete="off"
@@ -225,21 +246,21 @@ export default function Experiment({
                 <Bar
                   name="Capacity"
                   dataKey="capacity"
-                  fill="#ad9bff"
+                  fill="#B4A3FF"
                   radius={4}
                 />
                 <Bar
                   hide={!dataReady}
                   name="Accepted"
                   dataKey="accepted"
-                  fill="#36D399"
+                  fill="#62DBB2"
                   radius={4}
                 />
                 <Bar
                   hide={!dataReady}
                   name="Rejected"
                   dataKey="rejected"
-                  fill="#FF5263"
+                  fill="#FF8490"
                   radius={4}
                 />
               </BarChart>

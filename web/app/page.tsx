@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { Mark } from "./Collateral";
 import {
+  chain,
   connect,
   contract,
   explorer,
@@ -81,7 +82,8 @@ export default function Home() {
     [code, setCode] = useState(0),
     [history, setHistory] = useState<Tx[]>([]);
   const [copied, copy] = useState(false),
-    [tick, refresh] = useState(0);
+    [bondTick, refreshBond] = useState(0),
+    [statusTick, refreshStatus] = useState(0);
   function change(a?: Address) {
     active.current = a;
     setAccount(a);
@@ -99,7 +101,7 @@ export default function Home() {
   useEffect(() => {
     try {
       const saved: Tx[] = JSON.parse(
-        localStorage.getItem("sg:10143:" + contract) || "[]",
+        localStorage.getItem("sg:" + chain.id + ":" + contract) || "[]",
       );
       if (Array.isArray(saved))
         setHistory(
@@ -113,7 +115,8 @@ export default function Home() {
     setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 500);
     const p = injected();
-    const reset = () => {
+    const reset = (chainIdHex?: string) => {
+      if (chainIdHex && Number(chainIdHex) === chain.id) return;
       sessions.current.clear();
       change();
     };
@@ -151,7 +154,7 @@ export default function Home() {
       done = true;
       clearTimeout(timer);
     };
-  }, [account, tick]);
+  }, [account, bondTick]);
   function expire(a: Address) {
     sessions.current.delete(a.toLowerCase());
     setToken("");
@@ -189,7 +192,7 @@ export default function Home() {
       done = true;
       clearTimeout(timer);
     };
-  }, [account, token, tick]);
+  }, [account, token, statusTick]);
   const { capacity, left, access, withdrawable } = timing(
     bond,
     Math.floor((now + offset) / 1000),
@@ -262,13 +265,25 @@ export default function Home() {
       if (active.current !== account) return;
       setCode(r.status);
       setResponse(JSON.stringify(r.body, null, 2));
-      setQuota(r.quota);
+      if (r.quota.available !== undefined || r.quota.recoverAt !== undefined) {
+        setQuota((prev) => ({
+          available:
+            r.quota.available !== undefined
+              ? r.quota.available
+              : prev.available,
+          recoverAt:
+            r.quota.recoverAt !== undefined
+              ? r.quota.recoverAt
+              : prev.recoverAt,
+        }));
+      }
       if (r.status === 401) expire(account);
+      else setApi("Connected");
       setCounts(([a, b]) => [
         a + Number(r.status === 200),
         b + Number([402, 429].includes(r.status)),
       ]);
-      refresh((i) => i + 1);
+      refreshStatus((i) => i + 1);
     } catch (e) {
       setResponse(errorText(e));
       setApi("Gateway offline");
@@ -276,11 +291,19 @@ export default function Home() {
       setSending(false);
     }
   }
-  function record(t: Tx) {
+  function record(t: Tx, replaceHash?: Hash) {
     setHistory((list) => {
-      const next = [t, ...list.filter((x) => x.hash !== t.hash)].slice(0, 25);
+      const next = [
+        t,
+        ...list.filter(
+          (x) => x.hash !== t.hash && (!replaceHash || x.hash !== replaceHash),
+        ),
+      ].slice(0, 25);
       try {
-        localStorage.setItem("sg:10143:" + contract, JSON.stringify(next));
+        localStorage.setItem(
+          "sg:" + chain.id + ":" + contract,
+          JSON.stringify(next),
+        );
       } catch {}
       return next;
     });
@@ -290,7 +313,11 @@ export default function Home() {
     setBusy(kind);
     notice("");
     try {
-      const hash = await transact(account, kind, parseEther(amount));
+      const hash = await transact(
+        account,
+        kind,
+        kind === "deposit" ? parseEther(amount) : undefined,
+      );
       const entry = {
         hash,
         kind,
@@ -307,19 +334,24 @@ export default function Home() {
         record({ ...entry, state: "Check explorer" });
         throw e;
       }
-      record({
-        ...entry,
-        state:
-          r.transactionHash !== hash
+      const replaced = r.transactionHash !== hash;
+      record(
+        {
+          ...entry,
+          hash: replaced ? r.transactionHash : hash,
+          state: replaced
             ? "Replaced · check explorer"
             : r.status === "success"
               ? "Confirmed"
               : "Reverted",
-      });
+        },
+        replaced ? hash : undefined,
+      );
       if (r.status !== "success")
         notice("Transaction reverted. Check the explorer.");
       setQuota({});
-      refresh((i) => i + 1);
+      refreshBond((i) => i + 1);
+      refreshStatus((i) => i + 1);
     } catch (e) {
       notice(errorText(e));
     } finally {
@@ -433,7 +465,8 @@ export default function Home() {
               onClick={() => {
                 notice("");
                 setError("");
-                refresh((i) => i + 1);
+                refreshBond((i) => i + 1);
+                refreshStatus((i) => i + 1);
               }}
             >
               <X size={17} />
@@ -462,10 +495,34 @@ export default function Home() {
               <h2 id="playHeading">API playground</h2>
               <button
                 className="status"
-                disabled={!account || sending || !!token}
-                onClick={authorize}
+                disabled={!account || sending}
+                title={
+                  token
+                    ? "Check capacity (/api/status)"
+                    : account
+                      ? "Sign in to API"
+                      : undefined
+                }
+                onClick={() => {
+                  if (token) {
+                    refreshStatus((i) => i + 1);
+                    refreshBond((i) => i + 1);
+                  } else {
+                    authorize();
+                  }
+                }}
               >
-                <i className={api === "Connected" ? "green" : ""} />
+                <i
+                  className={
+                    api === "Connected"
+                      ? "green"
+                      : api === "Gateway offline" ||
+                          api === "Sign-in failed" ||
+                          api === "Session expired"
+                        ? "red"
+                        : ""
+                  }
+                />
                 {!account
                   ? "Wallet disconnected"
                   : token
