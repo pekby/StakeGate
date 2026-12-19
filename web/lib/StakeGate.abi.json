@@ -2,20 +2,21 @@
   {
     "type": "function",
     "name": "deposit",
+    "stateMutability": "payable",
     "inputs": [],
-    "outputs": [],
-    "stateMutability": "payable"
+    "outputs": []
   },
   {
     "type": "function",
     "name": "withdraw",
+    "stateMutability": "nonpayable",
     "inputs": [],
-    "outputs": [],
-    "stateMutability": "nonpayable"
+    "outputs": []
   },
   {
     "type": "function",
     "name": "getCapacity",
+    "stateMutability": "view",
     "inputs": [
       {
         "name": "user",
@@ -27,12 +28,12 @@
         "name": "",
         "type": "uint256"
       }
-    ],
-    "stateMutability": "view"
+    ]
   },
   {
     "type": "function",
     "name": "getBond",
+    "stateMutability": "view",
     "inputs": [
       {
         "name": "user",
@@ -45,7 +46,7 @@
         "type": "uint256"
       },
       {
-        "name": "startTime",
+        "name": "depositedAt",
         "type": "uint256"
       },
       {
@@ -53,10 +54,48 @@
         "type": "uint256"
       },
       {
-        "name": "unlockTime",
+        "name": "unlockAt",
         "type": "uint256"
       }
-    ],
-    "stateMutability": "view"
+    ]
+  },
+  {
+    "type": "event",
+    "name": "Deposited",
+    "anonymous": false,
+    "inputs": [
+      {
+        "name": "user",
+        "type": "address",
+        "indexed": true
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false
+      },
+      {
+        "name": "depositedAt",
+        "type": "uint256",
+        "indexed": false
+      }
+    ]
+  },
+  {
+    "type": "event",
+    "name": "Withdrawn",
+    "anonymous": false,
+    "inputs": [
+      {
+        "name": "user",
+        "type": "address",
+        "indexed": true
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false
+      }
+    ]
   }
 ]

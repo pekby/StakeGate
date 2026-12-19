@@ -111,19 +111,26 @@ export default function Experiment({
       const start = Date.now();
       await Promise.all(
         results.map(async (row, group) => {
-          for (let i = 0; i < burst; i++) {
-            if (Date.now() - start >= 14500) break;
-            const j = group ? 1 + (i % n) : 0;
-            try {
-              const res = await query("balance", list[j], tokens[j]!);
-              count(row, res.status);
-            } catch {
-              row.errors++;
+          let next = 0;
+          let failed = false;
+          const worker = async () => {
+            while (!failed) {
+              const i = next++;
+              if (i >= burst || Date.now() - start >= 14500) break;
+              const j = group ? 1 + (i % n) : 0;
+              try {
+                const res = await query("balance", list[j], tokens[j]!);
+                count(row, res.status);
+              } catch {
+                row.errors++;
+                failed = true;
+                publish();
+                break;
+              }
               publish();
-              break;
             }
-            publish();
-          }
+          };
+          await Promise.all(Array.from({ length: Math.min(4, burst) }, worker));
         }),
       );
       tell(

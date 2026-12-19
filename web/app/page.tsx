@@ -265,20 +265,21 @@ export default function Home() {
       if (active.current !== account) return;
       setCode(r.status);
       setResponse(JSON.stringify(r.body, null, 2));
-      if (r.quota.available !== undefined || r.quota.recoverAt !== undefined) {
+      if (r.quota.available !== undefined) {
+        setQuota({
+          available: r.quota.available,
+          recoverAt: r.quota.recoverAt,
+        });
+      } else if (r.quota.recoverAt !== undefined) {
         setQuota((prev) => ({
-          available:
-            r.quota.available !== undefined
-              ? r.quota.available
-              : prev.available,
-          recoverAt:
-            r.quota.recoverAt !== undefined
-              ? r.quota.recoverAt
-              : prev.recoverAt,
+          ...prev,
+          recoverAt: r.quota.recoverAt,
         }));
       }
       if (r.status === 401) expire(account);
-      else setApi("Connected");
+      else if (r.status === 200 || r.status === 402 || r.status === 429)
+        setApi("Connected");
+      else setApi("HTTP " + r.status);
       setCounts(([a, b]) => [
         a + Number(r.status === 200),
         b + Number([402, 429].includes(r.status)),
@@ -534,9 +535,13 @@ export default function Home() {
               <label htmlFor="amount">Collateral</label>
               <span>
                 {bond?.amount
-                  ? access
-                    ? "Access ends in " + access + "s"
-                    : "Access ended"
+                  ? api === "Gateway offline"
+                    ? withdrawable
+                      ? "Gateway offline · direct withdrawal ready"
+                      : "Gateway offline · unlocks in " + left + "s"
+                    : access
+                      ? "Access ends in " + access + "s"
+                      : "Access ended"
                   : "0.01 MON per unit"}
               </span>
             </div>
