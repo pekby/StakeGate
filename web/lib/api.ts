@@ -1,6 +1,7 @@
 import { usage, type Endpoint } from "./model.ts";
 const base = (
-  process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8787"
+  process.env.NEXT_PUBLIC_API_URL ||
+  (typeof window === "undefined" ? "http://127.0.0.1:8787" : "")
 ).replace(/\/$/, "");
 export async function call(path: string, token?: string, payload?: object) {
   const headers: Record<string, string> = { Accept: "application/json" };
