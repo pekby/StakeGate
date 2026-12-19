@@ -8,113 +8,18 @@ import {
   Tooltip,
 } from "recharts";
 import {
-  FlaskConical,
-  Play,
-  Wallet,
-  Layers,
-  Check,
-  ChevronDown,
+  Settings2,
+  RotateCcw,
+  X,
+  LoaderCircle,
+  ArrowRight,
 } from "lucide-react";
+import Collateral from "./Collateral";
 import { formatEther, isAddress, type Address } from "viem";
 import { chainCaps, readBonds } from "../lib/chain";
 import { compare, count, type Row } from "../lib/model.ts";
 import { query } from "../lib/api.ts";
 
-function Split({ n }: { n: number }) {
-  return (
-    <svg
-      className="flow"
-      viewBox="0 0 550 164"
-      role="img"
-      aria-label={
-        "One wallet compared with " + n + " wallets at equal total collateral"
-      }
-    >
-      <defs>
-        <linearGradient id="line">
-          <stop stopColor="#7961e8" />
-          <stop offset=".48" stopColor="#c2afff" />
-          <stop offset="1" stopColor="#7456e4" />
-        </linearGradient>
-        <radialGradient id="halo">
-          <stop stopColor="#824cff" stopOpacity=".4" />
-          <stop offset="1" stopColor="#602ddb" stopOpacity="0" />
-        </radialGradient>
-        <linearGradient id="tile" x2="1" y2="1">
-          <stop stopColor="#aa90ff" />
-          <stop offset=".55" stopColor="#8052ff" />
-          <stop offset="1" stopColor="#4824c4" />
-        </linearGradient>
-        <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse">
-          <circle cx="2" cy="2" r=".85" fill="#9077d9" opacity=".25" />
-        </pattern>
-      </defs>
-      <rect width="550" height="164" fill="url(#dots)" />
-      <ellipse cx="275" cy="82" rx="154" ry="86" fill="url(#halo)" />
-      {[64, 49].map((r) => (
-        <circle
-          key={r}
-          cx="275"
-          cy="82"
-          r={r}
-          fill="none"
-          stroke="#8561dd"
-          strokeOpacity=".38"
-          strokeDasharray={r === 64 ? "2 5" : "0"}
-        />
-      ))}
-      {Array.from({ length: n }, (_, i) => {
-        const y = 15 + (i * 134) / (n - 1),
-          s = (y - 82) * 0.32;
-        return (
-          <g key={i}>
-            <path
-              d={`M64 82 C137 82 141 ${82 + s} 190 ${82 + s} S230 82 275 82 C366 82 383 ${y} 482 ${y}`}
-              stroke="url(#line)"
-              strokeWidth="1.35"
-              opacity=".78"
-              fill="none"
-            />
-            <circle
-              cx="484"
-              cy={y}
-              r={n === 10 ? 5 : 8}
-              fill="#281d49"
-              stroke="#a889ff"
-            />
-            <circle cx="484" cy={y} r={n === 10 ? 2 : 3} fill="#c7b3ff" />
-          </g>
-        );
-      })}
-      <rect
-        x="34"
-        y="60"
-        width="44"
-        height="44"
-        rx="13"
-        fill="#211a38"
-        stroke="#8767e4"
-      />
-      <Wallet x="45" y="71" width="22" height="22" color="#bba5ff" />
-      <g transform="translate(275 82) rotate(45)">
-        <rect
-          x="-30"
-          y="-30"
-          width="60"
-          height="60"
-          rx="15"
-          fill="url(#tile)"
-          stroke="#c5b6ff"
-          strokeWidth="1.5"
-        />
-      </g>
-      <path
-        d="M258 93V73L275 64L292 73V93L285 97V77L275 72L265 77V97ZM271 100V81L275 79L279 81V100L275 102Z"
-        fill="white"
-      />
-    </svg>
-  );
-}
 export default function Experiment({
   sessions,
   account,
@@ -232,160 +137,192 @@ export default function Experiment({
       setRunning(false);
     }
   }
+
+  const measured = rows.length > 0;
+  const dataReady = rows.some((r) => r.accepted + r.rejected > 0);
   return (
-    <section className="panel experiment">
+    <section className="panel experiment" aria-labelledby="splitHeading">
       <div className="panelTitle">
-        <FlaskConical />
-        Wallet splitting experiment
+        <h2 id="splitHeading">Wallet split test</h2>
         <button
-          className="textBtn"
-          onClick={() => setOpen(!open)}
+          className="utility"
           disabled={running}
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open);
+            tell("");
+          }}
         >
-          Wallets <ChevronDown size={15} />
+          {open ? <X size={15} /> : <Settings2 size={15} />}
+          {open ? "Close" : "Wallets"}
         </button>
       </div>
-      <p>Does splitting the same collateral unlock more capacity?</p>
-      <div className="compare">
-        <div>
-          <span>Single wallet</span>
-          <strong>1 wallet</strong>
-        </div>
-        <div className="budget">
-          <span>{rows.length ? "Verified per side" : "Target per side"}</span>
-          <strong>{budget} MON</strong>
-        </div>
-        <div>
-          <span>Split wallets</span>
-          <select
-            aria-label="Number of split wallets"
-            value={n}
-            disabled={running}
-            onChange={(e) => {
-              setN(+e.target.value);
-              reset();
-            }}
-          >
-            {[2, 5, 10].map((x) => (
-              <option key={x} value={x}>
-                {x} wallets
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <div className="diagram">
-        {open ? (
-          <label className="addresses">
-            Reference address first, then {n} split addresses
-            <textarea
-              placeholder="0x…  One address per line"
-              value={addresses}
-              onChange={(e) => {
-                edit(e.target.value);
+      <p className="intro">
+        Does dividing the same deposit across more wallets increase capacity?
+      </p>
+      <div className="setSplit">
+        <span>Split across</span>
+        <div role="group" aria-label="Number of split wallets">
+          {[2, 5, 10].map((x) => (
+            <button
+              key={x}
+              disabled={running}
+              aria-pressed={n === x}
+              onClick={() => {
+                setN(x);
                 reset();
               }}
-            />
-          </label>
-        ) : rows.length ? (
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={rows} layout="vertical">
-              <XAxis
-                type="number"
-                allowDecimals={false}
-                stroke="#9090a2"
-                fontSize={12}
-              />
-              <YAxis
-                type="category"
-                dataKey="name"
-                width={76}
-                stroke="#b9b6cd"
-                fontSize={12}
-              />
-              <Tooltip
-                cursor={{ fill: "#201a33" }}
-                contentStyle={{
-                  background: "#151320",
-                  border: "1px solid #413956",
-                }}
-              />
-              <Bar
-                name="Capacity"
-                dataKey="capacity"
-                fill="#926fff"
-                radius={4}
-              />
-              <Bar
-                name="Accepted"
-                dataKey="accepted"
-                fill="#36D399"
-                radius={4}
-              />
-              <Bar
-                name="Rejected"
-                dataKey="rejected"
-                fill="#FF5263"
-                radius={4}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        ) : (
-          <Split n={n} />
-        )}
-      </div>
-      <div className="resultTable">
-        <div>
-          <span>Distribution</span>
-          <span>
-            <Layers />
-            Capacity
-          </span>
-          <span>
-            <i className="green" />
-            Accepted
-          </span>
-          <span>
-            <i className="red" />
-            Rejected
-          </span>
+            >
+              {x}
+              <span> wallets</span>
+            </button>
+          ))}
         </div>
-        {["1 wallet", n + " wallets"].map((label, i) => (
-          <div key={label}>
-            <b>{label}</b>
-            <b>{rows[i]?.capacity ?? "—"}</b>
-            <b>
-              {rows[i] && (rows[i].accepted + rows[i].rejected || running)
-                ? rows[i].accepted
-                : "—"}
-            </b>
-            <b>
-              {rows[i] && (rows[i].accepted + rows[i].rejected || running)
-                ? rows[i].rejected
-                : "—"}
-            </b>
-          </div>
-        ))}
       </div>
+      {open ? (
+        <label className="addresses">
+          <b>Wallet addresses</b>Enter the reference address first, then {n}{" "}
+          split addresses. Use one per line.
+          <textarea
+            spellCheck={false}
+            autoComplete="off"
+            placeholder="0x…"
+            value={addresses}
+            onChange={(e) => {
+              edit(e.target.value);
+              reset();
+            }}
+          />
+        </label>
+      ) : measured ? (
+        <div className="measured">
+          <div className="liveLabel">
+            On-chain capacity · {budget} MON per side
+          </div>
+          <div className="chart">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={rows} layout="vertical">
+                <XAxis
+                  type="number"
+                  allowDecimals={false}
+                  stroke="#9090a2"
+                  fontSize={12}
+                />
+                <YAxis
+                  type="category"
+                  dataKey="name"
+                  width={76}
+                  stroke="#b9b6cd"
+                  fontSize={12}
+                />
+                <Tooltip
+                  cursor={{ fill: "#201a33" }}
+                  contentStyle={{
+                    background: "#151320",
+                    border: "1px solid #413956",
+                  }}
+                />
+                <Bar
+                  name="Capacity"
+                  dataKey="capacity"
+                  fill="#ad9bff"
+                  radius={4}
+                />
+                <Bar
+                  hide={!dataReady}
+                  name="Accepted"
+                  dataKey="accepted"
+                  fill="#36D399"
+                  radius={4}
+                />
+                <Bar
+                  hide={!dataReady}
+                  name="Rejected"
+                  dataKey="rejected"
+                  fill="#FF5263"
+                  radius={4}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Distribution</th>
+                <th>Capacity</th>
+                <th>Accepted</th>
+                <th>Rejected</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.name}>
+                  <td>{r.name}</td>
+                  <td>{r.capacity}</td>
+                  <td className="good">
+                    {r.accepted + r.rejected ? r.accepted : "—"}
+                  </td>
+                  <td className="bad">
+                    {r.accepted + r.rejected ? r.rejected : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="figure">
+          <div className="figLabel">
+            <span>Example</span>
+            <span>{budget} MON per side</span>
+          </div>
+          <div className="art">
+            <Collateral n={n} />
+          </div>
+          <div className="sides">
+            {[1, n].map((x) => (
+              <div key={x}>
+                <b>
+                  {x} {x === 1 ? "wallet" : "wallets"}
+                </b>
+                <span>
+                  {x} × {(Number(budget) / x).toFixed(2)} MON
+                </span>
+                <strong>
+                  {Math.floor(Math.round(Number(budget) * 100) / x) * x} units
+                </strong>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {note && <small role="status">{note}</small>}
-      <button className="primary full" disabled={running} onClick={run}>
-        {running ? (
-          <>
-            <Layers />
-            Measuring…
-          </>
-        ) : rows.length ? (
-          <>
-            <Check />
-            Run again
-          </>
-        ) : (
-          <>
-            <Play size={16} fill="currentColor" />
-            Run experiment
-          </>
-        )}
-      </button>
+      <div className="experimentFooter">
+        <span>
+          {measured
+            ? "Verified on Monad Testnet"
+            : open
+              ? "Public addresses only"
+              : "Use funded wallets for live results."}
+        </span>
+        <button className="testBtn" disabled={running} onClick={run}>
+          {running ? (
+            <>
+              <LoaderCircle className="spin" size={16} />
+              Measuring…
+            </>
+          ) : measured ? (
+            <>
+              <RotateCcw size={15} />
+              Run again
+            </>
+          ) : (
+            <>
+              Run experiment <ArrowRight size={17} />
+            </>
+          )}
+        </button>
+      </div>
     </section>
   );
 }

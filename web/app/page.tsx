@@ -4,23 +4,27 @@ import { formatEther, parseEther, type Address, type Hash } from "viem";
 import {
   Wallet,
   ArrowUpRight,
-  Activity,
-  ShieldX,
-  Layers,
-  Coins,
-  Terminal,
   Clock3,
-  ArrowDownToLine,
   ArrowUpFromLine,
   Send,
   History,
-  Unplug,
   LogOut,
   Copy,
-  RefreshCw,
   Check,
   Link2,
+  BookOpen,
+  X,
+  ChevronDown,
+  ArrowDown,
+  ShieldCheck,
+  LockKeyhole,
+  Layers,
+  CircleCheck,
+  CircleX,
+  Code2,
+  GitFork,
 } from "lucide-react";
+import { Mark } from "./Collateral";
 import {
   connect,
   contract,
@@ -56,33 +60,6 @@ const errorText = (e: unknown) =>
     (e as { shortMessage?: string })?.shortMessage ||
       (e instanceof Error ? e.message : "Action failed."),
   ).slice(0, 230);
-const tone = ["purple", "blue", "mint", "coral"];
-function Ornament({ index }: { index: number }) {
-  return (
-    <svg className="orn" viewBox="0 0 110 78" aria-hidden="true">
-      {Array.from({ length: 13 }, (_, j) => {
-        const y = 10 + 4 * j;
-        return (
-          <path
-            key={j}
-            stroke="currentColor"
-            opacity={0.25 + 0.045 * j}
-            fill="none"
-            d={
-              index === 0
-                ? `M6 ${y + 8} Q17 ${y + 22} 47 ${y} T111 ${y - 8}`
-                : index === 1
-                  ? `M5 ${y + 5} L39 ${y - 7} L70 ${y + 6} L110 ${y - 10}`
-                  : index === 2
-                    ? `M0 ${y + 9} Q25 ${y - 10} 48 ${y + 3} T110 ${y - 9}`
-                    : `M1 ${y - 6} C50 ${y - 12} 50 ${y + 23} 110 ${y + 3}`
-            }
-          />
-        );
-      })}
-    </svg>
-  );
-}
 export default function Home() {
   const [account, setAccount] = useState<Address>(),
     [bond, setBond] = useState<Bond>(),
@@ -226,11 +203,24 @@ export default function Home() {
         : undefined;
   const recovery = access ? seconds((quota.recoverAt || 0) - now) : 0;
   const locked = bond ? formatEther(bond.amount) : "—";
+  const [panel, setPanel] = useState<"play" | "split">("play");
+  const [view, setView] = useState<"request" | "response">("request");
+  const [copyState, setCopy] = useState("");
+  const help = useRef<HTMLDialogElement>(null);
+  const planned = Math.round(Number(amount) * 100);
+  const units = bond?.amount ? capacity : planned;
+  const request =
+    "GET /api/" +
+    endpoint +
+    "?address=" +
+    (account || "<wallet>") +
+    " HTTP/1.1";
+  const authLine = "Authorization: Bearer <token>";
   const metrics = [
-    ["Locked MON", locked, Coins],
+    ["Locked", bond ? locked : "—", LockKeyhole],
     ["Available capacity", remaining ?? "—", Layers],
-    ["Successful requests", counts[0], Activity],
-    ["Rejected requests", counts[1], ShieldX],
+    ["Accepted requests", counts[0], CircleCheck],
+    ["Rejected requests", counts[1], CircleX],
   ] as const;
   async function connectWallet() {
     setBusy("connect");
@@ -261,6 +251,7 @@ export default function Home() {
     }
   }
   async function send() {
+    setView("response");
     if (!account || !token) return;
     setSending(true);
     setCode(0);
@@ -335,24 +326,27 @@ export default function Home() {
       setBusy("");
     }
   }
+
   return (
     <main>
       <header>
         <div className="wrap flex items-center">
-          <div className="logo">
-            <svg width="36" height="40" viewBox="0 0 36 40" aria-hidden="true">
-              <path
-                fill="#a88cff"
-                d="M1 31V11L18 2L35 11V31L28 35V15L18 10L8 15V35Z"
-              />
-              <path fill="#8358ff" d="M13 37V19L18 16L23 19V37L18 40Z" />
-            </svg>
+          <h1 className="logo">
+            <Mark />
             StakeGate
-          </div>
+          </h1>
           <span className="tag">More wallets don’t mean more access.</span>
+          <button
+            className="guide"
+            onClick={() => help.current?.showModal()}
+            aria-label="How it works"
+          >
+            <BookOpen size={16} />
+            <span>How it works</span>
+          </button>
           <div className="network">
-            <i />
-            Monad Testnet
+            <span className="monad" aria-hidden="true" />
+            Monad <span>Testnet</span>
           </div>
           <button
             className="primary wallet"
@@ -367,94 +361,157 @@ export default function Home() {
             }
             title={account ? "Disconnect wallet" : "Connect wallet"}
           >
-            <Wallet size={18} />
+            <Wallet size={17} />
             {account
               ? short(account)
               : busy === "connect"
                 ? "Connecting…"
                 : "Connect wallet"}
-            {account && <LogOut size={15} />}
+            {account && <LogOut size={14} />}
           </button>
         </div>
       </header>
+      <dialog ref={help} aria-labelledby="guideTitle">
+        <div className="panelTitle">
+          <h2 id="guideTitle">How it works</h2>
+          <button
+            className="icon"
+            aria-label="Close guide"
+            onClick={() => help.current?.close()}
+          >
+            <X size={18} />
+          </button>
+        </div>
+        <dl>
+          {[
+            [
+              "Connect & sign in",
+              "Use an injected wallet on Monad Testnet. Sign the API challenge to request data. Requests without a deposit return HTTP 402.",
+            ],
+            [
+              "Lock MON for 60 seconds",
+              "Each full 0.01 MON unlocks one capacity unit. You can send requests for the first 45 seconds.",
+            ],
+            [
+              "Use your capacity",
+              "Balance costs 1 unit, profile 2 and report 5. Each unit recovers 15 seconds after use. Insufficient capacity returns HTTP 429.",
+            ],
+            [
+              "Withdraw from the contract",
+              "After 60 seconds you can withdraw the deposit directly, even if the API is offline. Network gas fees apply.",
+            ],
+          ].map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </dialog>
       <div className="wrap body">
         <div className="metrics">
           {metrics.map(([label, value, Icon], i) => (
-            <article key={label} className={tone[i]}>
-              <div>
-                <Icon size={17} />
+            <div key={label}>
+              <span>
+                <Icon size={16} />
                 {label}
-              </div>
-              <strong>
+              </span>
+              <strong title={String(value)}>
                 {value}
-                {i === 1 && bond && <em> / {capacity}</em>}
+                {i === 0 && <em> MON</em>}
+                {i === 1 && <em>{bond ? " / " + capacity : " units"}</em>}
               </strong>
-              <Ornament index={i} />
-            </article>
+            </div>
           ))}
         </div>
         {(msg || error) && (
           <aside role="alert">
-            {msg || error}
+            <span>{msg || error}</span>
             <button
+              className="icon"
+              aria-label="Dismiss"
               onClick={() => {
                 notice("");
                 setError("");
                 refresh((i) => i + 1);
               }}
             >
-              Dismiss
+              <X size={17} />
             </button>
           </aside>
         )}
-        <div className="panels">
-          <section className="panel play">
+        <nav aria-label="Workspace">
+          <button
+            onClick={() => setPanel("play")}
+            aria-pressed={panel === "play"}
+          >
+            <Code2 size={17} />
+            API playground
+          </button>
+          <button
+            onClick={() => setPanel("split")}
+            aria-pressed={panel === "split"}
+          >
+            <GitFork size={16} />
+            Wallet split test
+          </button>
+        </nav>
+        <div className="panels" data-panel={panel}>
+          <section className="panel play" aria-labelledby="playHeading">
             <div className="panelTitle">
-              <Terminal />
-              API playground
+              <h2 id="playHeading">API playground</h2>
               <button
-                className="textBtn"
+                className="status"
                 disabled={!account || sending || !!token}
                 onClick={authorize}
               >
                 <i className={api === "Connected" ? "green" : ""} />
-                {!account ? "Disconnected" : token ? api : "Sign in to API"}
+                {!account
+                  ? "Wallet disconnected"
+                  : token
+                    ? api
+                    : "Sign in to API"}
               </button>
             </div>
             <div className="lineLabel">
-              Collateral{" "}
+              <label htmlFor="amount">Collateral</label>
               <span>
                 {bond?.amount
                   ? access
-                    ? "Access · " + access + "s"
+                    ? "Access ends in " + access + "s"
                     : "Access ended"
                   : "0.01 MON per unit"}
               </span>
             </div>
-            <div className="controls">
-              <select
-                value={bond?.amount ? locked : amount}
-                aria-label="Deposit amount in MON"
-                disabled={!!bond?.amount || !!busy}
-                onChange={(e) => setAmount(e.target.value)}
-              >
-                {(bond?.amount
-                  ? [locked]
-                  : ["0.01", "0.02", "0.05", "0.10", "0.20", "0.50", "1"]
-                ).map((a) => (
-                  <option key={a} value={a}>
-                    {a} MON
-                  </option>
-                ))}
-              </select>
+            <div className="controls deposit">
+              <div className="field">
+                <span className="monad" />
+                <select
+                  id="amount"
+                  value={bond?.amount ? locked : amount}
+                  aria-label="Deposit amount in MON"
+                  disabled={!!bond?.amount || !!busy}
+                  onChange={(e) => setAmount(e.target.value)}
+                >
+                  {(bond?.amount
+                    ? [locked]
+                    : ["0.01", "0.02", "0.05", "0.10", "0.20", "0.50", "1"]
+                  ).map((a) => (
+                    <option key={a} value={a}>
+                      {a} MON
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={16} />
+              </div>
               <button
-                className="primary"
+                className={account && !bond?.amount ? "primary" : "secondary"}
                 disabled={
                   !!busy || !!bond?.amount || !!(account && contract && !bond)
                 }
                 onClick={!account ? connectWallet : () => transfer("deposit")}
               >
-                <ArrowDownToLine size={17} />
+                <ArrowDown size={16} />
                 {busy === "deposit"
                   ? "Depositing…"
                   : bond?.amount
@@ -462,10 +519,11 @@ export default function Home() {
                     : "Deposit MON"}
               </button>
               <button
+                className={withdrawable ? "primary" : "secondary"}
                 disabled={!withdrawable || !!busy}
                 onClick={() => transfer("withdraw")}
               >
-                <ArrowUpFromLine size={16} />
+                <ArrowUpFromLine size={15} />
                 {busy === "withdraw"
                   ? "Withdrawing…"
                   : left
@@ -473,43 +531,64 @@ export default function Home() {
                     : "Withdraw"}
               </button>
             </div>
-            <div className="lineLabel">
-              Capacity{" "}
-              <span>
-                <Clock3 size={14} />
-                {recovery
-                  ? "Next recovery in " + recovery + "s"
-                  : "15s recovery"}
-              </span>
+            <div className="cap">
+              <div className="lineLabel">
+                <span>
+                  {bond?.amount ? "Available" : "Estimated capacity"}
+                  <b>
+                    {bond?.amount
+                      ? (remaining ?? "—") + " / " + capacity
+                      : planned}{" "}
+                    {units === 1 ? "unit" : "units"}
+                  </b>
+                </span>
+                <span>
+                  <Clock3 size={14} />
+                  {recovery ? "Next unit in " + recovery + "s" : "15s recovery"}
+                </span>
+              </div>
+              <div
+                className={"meter" + (!bond?.amount ? " estimate" : "")}
+                aria-hidden="true"
+              >
+                {Array.from(
+                  { length: Math.max(1, Math.min(40, units)) },
+                  (_, i) => (
+                    <i
+                      key={i}
+                      className={
+                        !bond?.amount ||
+                        (units > 0 &&
+                          i < ((remaining ?? 0) / units) * Math.min(40, units))
+                          ? "on"
+                          : ""
+                      }
+                    />
+                  ),
+                )}
+              </div>
             </div>
-            <div className="meter" title="Available capacity">
-              {Array.from({ length: Math.min(capacity || 20, 40) }, (_, i) => (
-                <i
-                  key={i}
-                  className={
-                    capacity &&
-                    remaining !== undefined &&
-                    i < (remaining / capacity) * Math.min(capacity, 40)
-                      ? "on"
-                      : ""
-                  }
-                />
-              ))}
-            </div>
             <div className="lineLabel">
-              Endpoint{" "}
+              <label htmlFor="endpoint">Endpoint</label>
               <span>
                 {endpoints[endpoint]}{" "}
                 {endpoints[endpoint] === 1 ? "unit" : "units"} per request
               </span>
             </div>
-            <div className="controls">
-              <label className="endpoint">
+            <div className="controls query">
+              <div className="field endpoint">
                 <b>GET</b>
                 <select
+                  id="endpoint"
                   aria-label="API endpoint"
+                  disabled={sending}
                   value={endpoint}
-                  onChange={(e) => setEndpoint(e.target.value as Endpoint)}
+                  onChange={(e) => {
+                    setEndpoint(e.target.value as Endpoint);
+                    setResponse("");
+                    setCode(0);
+                    setView("request");
+                  }}
                 >
                   {Object.keys(endpoints).map((k) => (
                     <option key={k} value={k}>
@@ -517,13 +596,18 @@ export default function Home() {
                     </option>
                   ))}
                 </select>
-              </label>
+                <ChevronDown size={16} />
+              </div>
               <button
-                className="primary"
-                disabled={sending}
+                className={account ? "primary" : "secondary"}
+                disabled={sending || !!busy}
                 onClick={!account ? connectWallet : !token ? authorize : send}
               >
-                <Send size={16} />
+                {account && !token ? (
+                  <ShieldCheck size={17} />
+                ) : (
+                  <Send size={16} />
+                )}
                 {sending
                   ? "Waiting…"
                   : account && !token
@@ -532,46 +616,79 @@ export default function Home() {
               </button>
             </div>
             <div className="console">
-              <div>
-                <span>Response</span>
-                {code ? (
-                  <b className={code === 200 ? "good" : "bad"}>
-                    {code}{" "}
-                    {
-                      (
-                        {
-                          200: "OK",
-                          401: "Unauthorized",
-                          402: "Bond required",
-                          429: "Quota exhausted",
-                        } as Record<number, string>
-                      )[code]
-                    }
-                  </b>
-                ) : (
-                  <span>{sending ? "Waiting" : "Idle"}</span>
+              <div className="tabs">
+                <button
+                  aria-pressed={view === "request"}
+                  onClick={() => setView("request")}
+                >
+                  Request
+                </button>
+                <button
+                  aria-pressed={view === "response"}
+                  onClick={() => setView("response")}
+                >
+                  Response
+                  {code > 0 && (
+                    <b className={code === 200 ? "good" : "bad"}>{code}</b>
+                  )}
+                </button>
+                {(view === "request" || response) && (
+                  <button
+                    className="icon"
+                    aria-label="Copy displayed text"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(
+                          view === "request"
+                            ? request + "\n" + authLine
+                            : response,
+                        );
+                        setCopy("Copied");
+                        setTimeout(() => setCopy(""), 1700);
+                      } catch {
+                        notice(
+                          "Clipboard unavailable. Select the text to copy it.",
+                        );
+                      }
+                    }}
+                  >
+                    {copyState || <Copy size={15} />}
+                  </button>
                 )}
               </div>
-              {response ? (
-                <pre>{response}</pre>
+              {view === "request" ? (
+                <pre className="request">
+                  <span>
+                    <i>1</i>
+                    <b>GET</b> /api/{endpoint}
+                    <em>?address=</em>
+                    <u>{account || "<wallet>"}</u> HTTP/1.1
+                  </span>
+                  <span>
+                    <i>2</i>
+                    <em>Authorization:</em> Bearer <u>&lt;token&gt;</u>
+                  </span>
+                </pre>
               ) : (
-                <div className="empty">
-                  <Unplug size={18} />
-                  {!account
-                    ? "Connect your wallet to send a request."
-                    : !token
-                      ? "Sign a challenge to access the API."
-                      : "Send a request to view its response."}
-                </div>
+                <pre role="status">
+                  {response ||
+                    (sending
+                      ? "Waiting for the gateway…"
+                      : !account
+                        ? "Connect your wallet to send a request."
+                        : !token
+                          ? "Sign in to the API to send a request."
+                          : "Send a request to see the response.")}
+                </pre>
               )}
             </div>
           </section>
           <Experiment sessions={sessions.current} account={account} />
         </div>
-        <section className="panel history">
+        <section className="history">
           <div className="panelTitle">
-            <History />
-            Transaction history
+            <History size={18} />
+            <h2>Transaction history</h2>
             <span className="contract">
               <Link2 size={15} />
               {contract ? (
@@ -607,10 +724,7 @@ export default function Home() {
           </div>
           <div className="log">
             {!history.length ? (
-              <div className="empty">
-                <RefreshCw size={16} />
-                Deposits and withdrawals will appear here.
-              </div>
+              <div className="empty">No deposits or withdrawals yet.</div>
             ) : (
               history.map((t) => (
                 <div key={t.hash} className="tx">
