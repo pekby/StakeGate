@@ -44,6 +44,7 @@ export async function login(
     address,
     message,
     signature,
+    challengeId: c.body.challengeId ?? c.body.nonce,
     nonce: c.body.nonce,
   });
   const token = v.body.token ?? v.body.accessToken;

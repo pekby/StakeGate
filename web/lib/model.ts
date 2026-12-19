@@ -45,11 +45,12 @@ export function usage(
   now = Date.now(),
   headers?: Pick<Headers, "get">,
 ): Usage {
-  const d = (body.quota ??
-    body.statusData ??
-    body.capacity ??
-    body.data ??
-    body) as Record<string, unknown>;
+  const nested = body.quota ?? body.statusData ?? body.data;
+  const d = (
+    nested && typeof nested === "object" && !Array.isArray(nested)
+      ? nested
+      : body
+  ) as Record<string, unknown>;
   const rawAvail =
     d.available ??
     d.availableCapacity ??
@@ -71,7 +72,10 @@ export function usage(
     d.retryAfterMs ??
     d.nextRecoveryMs ??
     (typeof d.retryAfter === "number" ? d.retryAfter * 1000 : undefined);
-  const at = d.nextRecoveryAt ?? d.recoveryAt;
+  const firstRecovery = Array.isArray(d.recovery)
+    ? (d.recovery[0] as { recoverAt?: unknown } | undefined)?.recoverAt
+    : undefined;
+  const at = d.nextRecoveryAt ?? d.recoveryAt ?? firstRecovery;
   const stamp =
     typeof at === "string"
       ? Date.parse(at)

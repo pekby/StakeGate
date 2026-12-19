@@ -80,3 +80,25 @@ test("usage parses HTTP headers, numeric strings, and empty bodies", () => {
     recoverAt: undefined,
   });
 });
+test("gateway challengeId login and recovery array with numeric capacity", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    requests.push({ url, init });
+    return Response.json(
+      [
+        { challengeId: "cid-1", message: "sign me" },
+        { token: "tok-1" },
+        {
+          capacity: 5,
+          available: 0,
+          recovery: [{ cost: 5, recoverAt: 1797681486000 }],
+        },
+      ][requests.length - 1],
+    );
+  });
+  const token = await login("0xabc", async (msg) => "sig:" + msg);
+  assert.equal(token, "tok-1");
+  assert.equal(JSON.parse(requests[1].init.body).challengeId, "cid-1");
+  const res = await query("report", "0xabc", token);
+  assert.deepEqual(res.quota, { available: 0, recoverAt: 1797681486000 });
+});
