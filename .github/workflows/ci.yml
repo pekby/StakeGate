@@ -26,19 +26,19 @@ jobs:
           done
       - uses: foundry-rs/foundry-toolchain@v1
         if: hashFiles('**/StakeGate.sol') != ''
-      - name: Test deposits and refunds on a local EVM
+      - name: Test capacity, wallet splitting and withdrawals on a local EVM
         shell: bash
         run: |
-          source_file=$(git ls-files | grep -E '^(.*/)?StakeGate.sol$' | head -1 || true)
+          source_file=$(git ls-files | grep -E '^(.*/)?StakeGate[.]sol$' | head -1 || true)
           if [[ -z "$source_file" ]]; then
             echo '::warning::StakeGate.sol missing. Contract tests not run.'
             exit 0
           fi
-          if [[ -f contracts/foundry.toml ]]; then cd contracts; fi
+          if [[ -f contracts/foundry.toml && "$source_file" == contracts/* ]]; then cd contracts; source_file="${source_file#contracts/}"; fi
           if [[ -f foundry.toml ]]; then
             forge test -vv
           fi
-          cd "$GITHUB_WORKSPACE"
+          export FOUNDRY_TEST=test
           mkdir -p test
           cat > test/StakeGateCI.t.sol <<'SOL'
           // SPDX-License-Identifier: MIT
@@ -52,46 +52,68 @@ jobs:
           contract StakeGateCI {
               VmCI constant vm = VmCI(address(uint160(uint256(keccak256("hevm cheat code")))));
               StakeGate gate;
-              bytes32 constant id = bytes32(uint256(1));
-              uint256 constant bond = 0.01 ether;
+              uint256 constant UNIT = 0.01 ether;
               receive() external payable {}
               function setUp() public {
                   vm.deal(address(this), 1 ether);
                   gate = new StakeGate();
               }
-              function rejected(uint256 value, bytes memory data) internal {
-                  (bool ok,) = address(gate).call{value:value}(data);
-                  require(!ok, "expected revert");
+              function testWalletSplitting() public {
+                  require(gate.getCapacity(address(this)) == 0);
+                  gate.deposit{value:10*UNIT}();
+                  uint256 sum;
+                  for (uint160 i = 100; i < 110; ++i) {
+                      address user = address(i);
+                      vm.deal(user, UNIT);
+                      vm.prank(user);
+                      gate.deposit{value:UNIT}();
+                      require(gate.getCapacity(user) == 1);
+                      sum += gate.getCapacity(user);
+                  }
+                  require(sum == 10 && gate.getCapacity(address(this)) == sum);
               }
-              function testAmountsAndDuplicate() public {
-                  bytes memory data = abi.encodeCall(gate.lockBond,(id));
-                  rejected(bond-1,data);
-                  rejected(bond+1,data);
-                  gate.lockBond{value:bond}(id);
-                  rejected(bond,data);
-                  gate.lockBond{value:bond}(bytes32(uint256(2)));
-                  require(address(gate).balance == 2*bond);
+              function testFloorAndSingleDeposit() public {
+                  gate.deposit{value:3*UNIT-1}();
+                  require(gate.getCapacity(address(this)) == 2);
+                  gate.getBond(address(this));
+                  (bool ok,) = address(gate).call{value:UNIT}(abi.encodeCall(gate.deposit,()));
+                  require(!ok && address(gate).balance == 3*UNIT-1);
               }
-              function testRefundWithoutBackend() public {
-                  gate.lockBond{value:bond}(id);
-                  (uint256 amount,uint256 until) = gate.getBond(address(this),id);
-                  require(amount == bond && until == block.timestamp+15);
-                  bytes memory data = abi.encodeCall(gate.refund,(id));
-                  vm.warp(until-1);
-                  rejected(0,data);
-                  vm.warp(until);
+              function mustRejectWithdrawal() internal {
+                  (bool ok,) = address(gate).call(abi.encodeCall(gate.withdraw,()));
+                  require(!ok, "unexpected withdrawal");
+              }
+              function testIndependentWithdrawal() public {
+                  uint256 start = block.timestamp;
+                  gate.deposit{value:5*UNIT}();
+                  vm.warp(start+44);
+                  require(gate.getCapacity(address(this)) == 5);
+                  vm.warp(start+59);
+                  mustRejectWithdrawal();
+                  vm.warp(start+60);
                   vm.prank(address(42));
-                  rejected(0,data);
-                  gate.refund(id);
+                  mustRejectWithdrawal();
+                  gate.withdraw();
                   require(address(this).balance == 1 ether);
-                  rejected(0,data);
-                  rejected(bond,abi.encodeCall(gate.lockBond,(id)));
+                  require(gate.getCapacity(address(this)) == 0);
+                  gate.deposit{value:UNIT}();
+                  require(gate.getCapacity(address(this)) == 1);
+              }
+              function testDoubleWithdrawal() public {
+                  vm.deal(address(42), UNIT);
+                  vm.prank(address(42));
+                  gate.deposit{value:UNIT}();
+                  gate.deposit{value:UNIT}();
+                  vm.warp(block.timestamp+60);
+                  gate.withdraw();
+                  mustRejectWithdrawal();
+                  require(address(gate).balance == UNIT);
               }
           }
           SOL
           sed -i "s|SOURCE_PATH|$source_file|" test/StakeGateCI.t.sol
           forge test --match-contract '^StakeGateCI$' -vv | tee "$RUNNER_TEMP/bonds.log"
-          grep -F '2 passed' "$RUNNER_TEMP/bonds.log"
+          grep -F '4 passed' "$RUNNER_TEMP/bonds.log"
       - name: Application tests and build
         env:
           NEXT_TELEMETRY_DISABLED: '1'
